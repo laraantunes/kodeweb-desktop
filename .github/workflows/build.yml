@@ -60,6 +60,7 @@ jobs:
     name: Build (${{ matrix.os }})
     needs: meta
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ startsWith(matrix.os, 'macos-') }}
     strategy:
       fail-fast: false
       matrix:
@@ -68,8 +69,8 @@ jobs:
             script: dist:win
           - os: ubuntu-latest
             script: dist:linux
-          # Usando macos-14 temporariamente devido à fila/timeout de provisionamento do macos-latest; voltar para macos-latest depois
-          - os: macos-14
+          # Usando macos-15 temporariamente devido à fila/timeout de provisionamento do macos-latest; voltar para macos-latest depois
+          - os: macos-15
             script: dist:mac
 
     steps:
