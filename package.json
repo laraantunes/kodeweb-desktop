@@ -10,9 +10,9 @@
     "prepare:runtime": "node scripts/prepare-runtime.mjs",
     "start": "electron .",
     "dist": "npm run icons && electron-builder --publish never",
-    "dist:win": "npm run icons && electron-builder --win",
-    "dist:linux": "npm run icons && electron-builder --linux",
-    "dist:mac": "npm run icons && electron-builder --mac"
+    "dist:win": "npm run icons && electron-builder --win --publish never",
+    "dist:linux": "npm run icons && electron-builder --linux --publish never",
+    "dist:mac": "npm run icons && electron-builder --mac --publish never"
   },
   "devDependencies": {
     "electron": "^35.2.0",
