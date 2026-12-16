@@ -68,7 +68,8 @@ jobs:
             script: dist:win
           - os: ubuntu-latest
             script: dist:linux
-          - os: macos-latest
+          # Usando macos-14 temporariamente devido à fila/timeout de provisionamento do macos-latest; voltar para macos-latest depois
+          - os: macos-14
             script: dist:mac
 
     steps:
