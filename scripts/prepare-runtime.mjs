@@ -80,27 +80,17 @@ async function preparePhpApp() {
     return;
   }
 
-  const res = await fetch(`https://api.github.com/repos/${KODEWEB_REPO}/releases/latest`, {
-    headers: { 'User-Agent': 'kodeweb-desktop-builder' },
-  });
-  if (!res.ok) {
-    throw new Error(`Falha ao consultar última release de ${KODEWEB_REPO}: HTTP ${res.status}`);
-  }
-  const release = await res.json();
-  const asset = (release.assets || []).find((a) => a.name.includes('kodeweb-release.zip'));
-  if (!asset) {
-    throw new Error(`Asset kodeweb-release.zip não encontrado na release ${release.tag_name}`);
-  }
+  const downloadUrl = `https://github.com/${KODEWEB_REPO}/releases/latest/download/kodeweb-release.zip`;
 
   fs.rmSync(phpAppDir, { recursive: true, force: true });
   fs.mkdirSync(phpAppDir, { recursive: true });
 
   const zipPath = path.join(rootDir, 'kodeweb-release.zip');
-  await downloadFile(asset.browser_download_url, zipPath);
+  await downloadFile(downloadUrl, zipPath);
   extractZip(zipPath, phpAppDir);
   fs.unlinkSync(zipPath);
 
-  console.log(`KodeWeb IDE (${release.tag_name}) pronto em ${phpAppDir}`);
+  console.log(`KodeWeb IDE (latest) pronto em ${phpAppDir}`);
 }
 
 await prepareFrankenPhp();
