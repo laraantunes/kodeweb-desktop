@@ -1,0 +1,7 @@
+node_modules/
+dist/
+bin/
+php-app/
+*.log
+.DS_Store
+Thumbs.db

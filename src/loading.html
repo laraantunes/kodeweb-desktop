@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KodeWeb IDE</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b0114;
+      color: #f3ecff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    .card {
+      text-align: center;
+      max-width: 460px;
+      padding: 32px;
+    }
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid rgba(168, 85, 247, 0.25);
+      border-top-color: #a855f7;
+      border-radius: 50%;
+      margin: 0 auto 20px;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+    p { font-size: 14px; color: #b7a8cc; line-height: 1.5; }
+    .error {
+      display: none;
+      margin-top: 18px;
+      padding: 12px 14px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      border-radius: 8px;
+      color: #fecaca;
+      font-size: 13px;
+      text-align: left;
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div id="spinner" class="spinner"></div>
+    <h1 id="title">Iniciando KodeWeb IDE...</h1>
+    <p id="subtitle">Preparando o servidor PHP local (FrankenPHP).</p>
+    <div id="errorBox" class="error"></div>
+  </div>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const err = params.get('error');
+    if (err) {
+      document.getElementById('spinner').style.display = 'none';
+      document.getElementById('title').textContent = 'Não foi possível iniciar o KodeWeb IDE';
+      document.getElementById('subtitle').textContent = 'Verifique o detalhe abaixo ou o log em userData/frankenphp.log.';
+      const box = document.getElementById('errorBox');
+      box.textContent = err;
+      box.style.display = 'block';
+    }
+  </script>
+</body>
+</html>

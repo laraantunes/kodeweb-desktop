@@ -1,0 +1,136 @@
+{
+  "name": "kodeweb-desktop",
+  "version": "1.0.0",
+  "description": "Aplicativo desktop standalone para o KodeWeb IDE com FrankenPHP embutido",
+  "author": "LaraLabs",
+  "license": "MIT",
+  "main": "src/main.js",
+  "scripts": {
+    "icons": "node scripts/generate-icons.mjs",
+    "prepare:runtime": "node scripts/prepare-runtime.mjs",
+    "start": "electron .",
+    "dist": "npm run icons && electron-builder --publish never",
+    "dist:win": "npm run icons && electron-builder --win --publish never",
+    "dist:linux": "npm run icons && electron-builder --linux --publish never",
+    "dist:mac": "npm run icons && electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12",
+    "png-to-ico": "^2.1.8"
+  },
+  "build": {
+    "appId": "dev.laralabs.kodeweb",
+    "productName": "KodeWeb IDE",
+    "copyright": "Copyright © 2026 LaraLabs",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/icon.png",
+      "assets/icon.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin/frankenphp",
+        "to": "frankenphp",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "config",
+        "to": "config",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "php-app",
+        "to": "php-app",
+        "filter": [
+          "**/*",
+          "!**/.git/**",
+          "!**/data/**",
+          "!**/connections/**",
+          "!**/.env",
+          "!**/.key"
+        ]
+      },
+      {
+        "from": "assets",
+        "to": "assets",
+        "filter": [
+          "icon.png",
+          "icon.ico"
+        ]
+      }
+    ],
+    "protocols": [
+      {
+        "name": "KodeWeb IDE",
+        "schemes": [
+          "kodeweb"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "KodeWeb IDE"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Development;IDE;",
+      "synopsis": "KodeWeb IDE Desktop",
+      "description": "IDE leve baseada em PHP/JS rodando localmente com FrankenPHP embutido.",
+      "maintainer": "LaraLabs <contato@laralabs.dev>",
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.developer-tools",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "KodeWeb IDE"
+    }
+  }
+}

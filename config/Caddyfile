@@ -1,0 +1,17 @@
+{
+	admin off
+	auto_https off
+	frankenphp
+	order php_server before file_server
+}
+
+http://127.0.0.1:{$KODEWEB_PORT} {
+	root * {$KODEWEB_ROOT}
+
+	# Bloqueia arquivos sensiveis e diretorios internos
+	@blocked path /.env /.key /.htaccess /.git* /data/* /connections/* /composer.json /composer.lock
+	respond @blocked 403
+
+	encode zstd br gzip
+	php_server
+}
