@@ -4,14 +4,61 @@ on:
   push:
     tags:
       - 'v*'
+  repository_dispatch:
+    types:
+      - kodeweb-release
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versão da release (ex: v3.1.1). Vazio usa a versão do package.json.'
+        required: false
+        type: string
 
 permissions:
   contents: write
 
 jobs:
+  meta:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      semver: ${{ steps.ver.outputs.semver }}
+      should_release: ${{ steps.ver.outputs.should_release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Determine version
+        id: ver
+        shell: bash
+        run: |
+          RAW=""
+          SHOULD_RELEASE="false"
+
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            RAW="${{ github.ref_name }}"
+            SHOULD_RELEASE="true"
+          elif [[ "${{ github.event_name }}" == "repository_dispatch" ]]; then
+            RAW="${{ github.event.client_payload.version }}"
+            SHOULD_RELEASE="true"
+          elif [[ -n "${{ inputs.version }}" ]]; then
+            RAW="${{ inputs.version }}"
+            SHOULD_RELEASE="true"
+          else
+            RAW="v$(node -p "require('./package.json').version")"
+          fi
+
+          SEMVER="${RAW#v}"
+          TAG="v${SEMVER}"
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "semver=${SEMVER}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.os }})
+    needs: meta
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -37,6 +84,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Sync app version
+        run: npm version "${{ needs.meta.outputs.semver }}" --no-git-tag-version --allow-same-version
+
       - name: Prepare FrankenPHP & KodeWeb IDE runtime
         run: npm run prepare:runtime
 
@@ -54,12 +104,15 @@ jobs:
             dist/*.deb
             dist/*.AppImage
             dist/*.dmg
+            dist/*.zip
+            dist/*.yml
+            dist/*.blockmap
           if-no-files-found: warn
 
   release:
     name: Publish GitHub Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [meta, build]
+    if: needs.meta.outputs.should_release == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -73,10 +126,11 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: KodeWeb IDE Desktop ${{ github.ref_name }}
+          tag_name: ${{ needs.meta.outputs.tag }}
+          target_commitish: main
+          name: KodeWeb IDE Desktop ${{ needs.meta.outputs.tag }}
           body: |
-            Instaladores desktop standalone do **KodeWeb IDE** (${{ github.ref_name }}) com FrankenPHP embutido para Windows, Linux e macOS (Apple Silicon).
+            Instaladores desktop standalone do **KodeWeb IDE** (${{ needs.meta.outputs.tag }}) com FrankenPHP embutido para Windows, Linux e macOS (Apple Silicon).
           draft: false
           prerelease: false
           files: |
@@ -84,3 +138,6 @@ jobs:
             release-files/*.deb
             release-files/*.AppImage
             release-files/*.dmg
+            release-files/*.zip
+            release-files/*.yml
+            release-files/*.blockmap

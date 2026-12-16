@@ -7,6 +7,7 @@ const {
   session,
   shell,
 } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const { spawn, execSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -17,6 +18,7 @@ const path = require('path');
 
 const APP_NAME = 'KodeWeb IDE';
 const PROTOCOL_SCHEME = 'kodeweb';
+const RELEASES_URL = 'https://github.com/laraantunes/kodeweb-desktop/releases/latest';
 
 let mainWindow = null;
 let frankenProcess = null;
@@ -24,6 +26,8 @@ let serverPort = null;
 let serverUrl = null;
 let desktopToken = null;
 let isQuitting = false;
+let manualUpdateCheck = false;
+let isCheckingUpdate = false;
 
 // --- Resolução de caminhos (dev vs. empacotado) ---
 
@@ -470,9 +474,149 @@ function setupApplicationMenu() {
         { role: 'toggleDevTools', label: 'Ferramentas do desenvolvedor' },
       ],
     },
+    {
+      label: 'Ajuda',
+      submenu: [
+        {
+          label: 'Verificar Atualizações...',
+          click: () => checkForUpdates(true),
+        },
+        {
+          label: 'Página de Releases no GitHub',
+          click: () => shell.openExternal(RELEASES_URL),
+        },
+      ],
+    },
   ];
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// --- Atualização automática (electron-updater) ---
+
+function setupAutoUpdater() {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('update-available', async (info) => {
+    isCheckingUpdate = false;
+    const wasManual = manualUpdateCheck;
+    manualUpdateCheck = false;
+
+    const { response } = await dialog.showMessageBox(mainWindow || undefined, {
+      type: 'info',
+      title: 'Atualização disponível',
+      message: `Uma nova versão do ${APP_NAME} (v${info.version}) está disponível.`,
+      detail: process.platform === 'darwin'
+        ? 'No macOS, baixe o instalador atualizado na página de releases do GitHub.'
+        : 'Deseja baixar e instalar a atualização agora?',
+      buttons: process.platform === 'darwin'
+        ? ['Abrir página de download', 'Agora não']
+        : ['Baixar e instalar', 'Agora não'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+
+    if (response === 0) {
+      if (process.platform === 'darwin') {
+        shell.openExternal(RELEASES_URL);
+      } else {
+        autoUpdater.downloadUpdate().catch((err) => {
+          if (wasManual) {
+            dialog.showErrorBox('Erro ao baixar atualização', err.message || String(err));
+          }
+        });
+      }
+    }
+  });
+
+  autoUpdater.on('update-not-available', () => {
+    isCheckingUpdate = false;
+    if (manualUpdateCheck) {
+      manualUpdateCheck = false;
+      dialog.showMessageBox(mainWindow || undefined, {
+        type: 'info',
+        title: 'Sem atualizações',
+        message: `Você já está usando a versão mais recente do ${APP_NAME} (v${app.getVersion()}).`,
+      });
+    }
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setProgressBar(Math.max(0, Math.min(1, (progress.percent || 0) / 100)));
+    }
+  });
+
+  autoUpdater.on('update-downloaded', async (info) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setProgressBar(-1);
+    }
+    const { response } = await dialog.showMessageBox(mainWindow || undefined, {
+      type: 'info',
+      title: 'Atualização pronta',
+      message: `A versão v${info.version} foi baixada.`,
+      detail: `Deseja reiniciar o ${APP_NAME} agora para concluir a instalação?`,
+      buttons: ['Reiniciar e instalar', 'Instalar ao fechar'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+
+    if (response === 0) {
+      isQuitting = true;
+      stopFrankenPhp();
+      autoUpdater.quitAndInstall();
+    }
+  });
+
+  autoUpdater.on('error', async (err) => {
+    isCheckingUpdate = false;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setProgressBar(-1);
+    }
+    if (manualUpdateCheck) {
+      manualUpdateCheck = false;
+      const { response } = await dialog.showMessageBox(mainWindow || undefined, {
+        type: 'warning',
+        title: 'Erro ao verificar atualizações',
+        message: 'Não foi possível verificar atualizações automaticamente.',
+        detail: err && err.message ? err.message : String(err),
+        buttons: ['Abrir Releases no GitHub', 'Fechar'],
+        defaultId: 1,
+        cancelId: 1,
+      });
+      if (response === 0) {
+        shell.openExternal(RELEASES_URL);
+      }
+    }
+  });
+}
+
+async function checkForUpdates(manual = false) {
+  if (!app.isPackaged) {
+    if (manual) {
+      await dialog.showMessageBox(mainWindow || undefined, {
+        type: 'info',
+        title: 'Modo de desenvolvimento',
+        message: 'A verificação automática de atualizações só funciona no aplicativo empacotado/instalado.',
+      });
+    }
+    return;
+  }
+
+  if (isCheckingUpdate) return;
+  isCheckingUpdate = true;
+  manualUpdateCheck = manual;
+
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (err) {
+    isCheckingUpdate = false;
+    if (manual) {
+      manualUpdateCheck = false;
+      dialog.showErrorBox('Erro ao verificar atualizações', err.message || String(err));
+    }
+  }
 }
 
 // --- Ciclo de vida ---
@@ -481,6 +625,7 @@ app.setAppUserModelId('dev.laralabs.kodeweb');
 app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);
 
 ipcMain.handle('kodeweb:select-workspace', () => promptSelectWorkspace());
+ipcMain.handle('kodeweb:check-updates', () => checkForUpdates(true));
 
 const gotTheLock = app.requestSingleInstanceLock();
 
@@ -497,12 +642,16 @@ if (!gotTheLock) {
 
   app.whenReady().then(async () => {
     setupApplicationMenu();
+    setupAutoUpdater();
     const win = createMainWindow();
 
     try {
       await startFrankenPhp();
       if (!win.isDestroyed()) {
         win.loadURL(serverUrl);
+      }
+      if (app.isPackaged) {
+        setTimeout(() => checkForUpdates(false), 5000);
       }
     } catch (err) {
       if (!win.isDestroyed()) {

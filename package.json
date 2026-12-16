@@ -1,6 +1,6 @@
 {
   "name": "kodeweb-desktop",
-  "version": "1.0.0",
+  "version": "3.1.1",
   "description": "Aplicativo desktop standalone para o KodeWeb IDE com FrankenPHP embutido",
   "author": "LaraLabs",
   "license": "MIT",
@@ -10,9 +10,9 @@
     "prepare:runtime": "node scripts/prepare-runtime.mjs",
     "start": "electron .",
     "dist": "npm run icons && electron-builder --publish never",
-    "dist:win": "npm run icons && electron-builder --win --publish never",
-    "dist:linux": "npm run icons && electron-builder --linux --publish never",
-    "dist:mac": "npm run icons && electron-builder --mac --publish never"
+    "dist:win": "npm run icons && electron-builder --win",
+    "dist:linux": "npm run icons && electron-builder --linux",
+    "dist:mac": "npm run icons && electron-builder --mac"
   },
   "devDependencies": {
     "electron": "^35.2.0",
@@ -23,6 +23,13 @@
     "appId": "dev.laralabs.kodeweb",
     "productName": "KodeWeb IDE",
     "copyright": "Copyright © 2026 LaraLabs",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "laraantunes",
+        "repo": "kodeweb-desktop"
+      }
+    ],
     "directories": {
       "buildResources": "build",
       "output": "dist"
@@ -126,11 +133,20 @@
           "arch": [
             "arm64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
         }
       ]
     },
     "dmg": {
       "title": "KodeWeb IDE"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }
