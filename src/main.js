@@ -180,10 +180,15 @@ function findFreePort() {
   });
 }
 
-function waitForServer(url, timeoutMs = 15000) {
+function waitForServer(url, timeoutMs = 15000, getEarlyError = null) {
   const start = Date.now();
   return new Promise((resolve, reject) => {
     const attempt = () => {
+      const early = getEarlyError && getEarlyError();
+      if (early) {
+        reject(early);
+        return;
+      }
       if (Date.now() - start > timeoutMs) {
         reject(new Error('Tempo esgotado aguardando o FrankenPHP iniciar.'));
         return;
@@ -254,7 +259,7 @@ async function startFrankenPhp() {
   const env = {
     ...process.env,
     KODEWEB_PORT: String(serverPort),
-    KODEWEB_ROOT: phpAppDir,
+    KODEWEB_ROOT: phpAppDir.replace(/\\/g, '/'),
     KODEWEB_DESKTOP: '1',
     KODEWEB_DESKTOP_TOKEN: desktopToken,
     KODEWEB_DATA_DIR: dataDir,
@@ -280,10 +285,16 @@ async function startFrankenPhp() {
   frankenProcess.stderr.pipe(logStream);
 
   let earlyExitError = null;
+  let lastStderr = '';
+  frankenProcess.stderr.on('data', (chunk) => {
+    lastStderr = (lastStderr + chunk.toString()).slice(-1200);
+  });
   frankenProcess.on('exit', (code, signal) => {
     logStream.write(`--- FrankenPHP exited (code=${code}, signal=${signal}) ---\n`);
     if (!isQuitting) {
-      earlyExitError = new Error(`FrankenPHP encerrou inesperadamente (código ${code ?? signal}).`);
+      earlyExitError = new Error(
+        `FrankenPHP encerrou inesperadamente (código ${code ?? signal}).${lastStderr ? `\n\n${lastStderr.trim()}` : ''}`,
+      );
     }
     frankenProcess = null;
   });
@@ -297,7 +308,7 @@ async function startFrankenPhp() {
     },
   );
 
-  await waitForServer(serverUrl);
+  await waitForServer(serverUrl, 15000, () => earlyExitError);
   if (earlyExitError) throw earlyExitError;
 }
 

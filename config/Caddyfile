@@ -6,7 +6,7 @@
 }
 
 http://127.0.0.1:{$KODEWEB_PORT} {
-	root * {$KODEWEB_ROOT}
+	root * "{$KODEWEB_ROOT}"
 
 	# Bloqueia arquivos sensiveis e diretorios internos
 	@blocked path /.env /.key /.htaccess /.git* /data/* /connections/* /composer.json /composer.lock
