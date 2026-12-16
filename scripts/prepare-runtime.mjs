@@ -30,10 +30,8 @@ async function downloadFile(url, destPath) {
 function extractZip(zipPath, destDir) {
   fs.mkdirSync(destDir, { recursive: true });
   if (process.platform === 'win32') {
-    execSync(
-      `powershell -NoProfile -Command "Expand-Archive -Path '${zipPath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force"`,
-      { stdio: 'inherit' },
-    );
+    // tar.exe (bsdtar nativo no Windows 10/11 e Windows Server) extrai .zip sem conflito de PSModulePath entre pwsh 7 e powershell 5.1
+    execSync(`tar -xf "${zipPath}" -C "${destDir}"`, { stdio: 'inherit' });
   } else {
     execSync(`unzip -o "${zipPath}" -d "${destDir}"`, { stdio: 'inherit' });
   }
@@ -69,6 +67,10 @@ async function prepareFrankenPhp() {
     throw new Error(`Plataforma não suportada: ${process.platform}`);
   }
 
+  if (!fs.existsSync(targetExe)) {
+    throw new Error(`Falha na extração: binário esperado não encontrado em ${targetExe}`);
+  }
+
   console.log(`FrankenPHP ${FRANKENPHP_VERSION} pronto em ${frankenDir}`);
 }
 
@@ -89,6 +91,10 @@ async function preparePhpApp() {
   await downloadFile(downloadUrl, zipPath);
   extractZip(zipPath, phpAppDir);
   fs.unlinkSync(zipPath);
+
+  if (!fs.existsSync(path.join(phpAppDir, 'index.php'))) {
+    throw new Error(`Falha na extração: index.php não encontrado em ${phpAppDir}`);
+  }
 
   console.log(`KodeWeb IDE (latest) pronto em ${phpAppDir}`);
 }
