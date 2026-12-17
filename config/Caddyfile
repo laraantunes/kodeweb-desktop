@@ -6,10 +6,13 @@
 }
 
 http://127.0.0.1:{$KODEWEB_PORT} {
+	# Escuta so no loopback: sem isso o Caddy abre a porta em todas as interfaces (rede local)
+	bind 127.0.0.1
+
 	root * "{$KODEWEB_ROOT}"
 
-	# Bloqueia arquivos sensiveis e diretorios internos
-	@blocked path /.env /.key /.htaccess /.git* /data/* /connections/* /composer.json /composer.lock
+	# Bloqueia arquivos sensiveis, diretorios internos e PHP que nao e pagina (vendor, templates)
+	@blocked path /.env /.key /.htaccess /.git* /data/* /connections/* /composer.json /composer.lock /vendor/* /templates/*
 	respond @blocked 403
 
 	encode zstd br gzip
