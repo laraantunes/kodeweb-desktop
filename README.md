@@ -57,6 +57,7 @@ Como o **KodeWeb IDE Desktop** é um projeto gratuito e os instaladores ainda n�
 - Um token aleatório por execução (`X-KodeWeb-Desktop-Token`) garante que apenas a janela do aplicativo acesse o servidor local, dispensando tela de instalação/login.
 - Dados persistentes (configurações, conexões criptografadas, chave `.key`, sessões e histórico de workspaces) ficam salvos em `userData/data`, fora da pasta de instalação — nada se perde ao atualizar.
 - Pelo menu **Arquivo → Abrir Pasta de Workspace...** (`Ctrl+Shift+O` / `Cmd+Shift+O`), você pode trocar rapidamente a pasta aberta na IDE.
+- **"Abrir com" do Windows:** o instalador põe o KodeWeb IDE no menu **Abrir com** dos tipos de arquivo que a IDE abre (sem virar o programa padrão) e o item **Abrir com KodeWeb IDE** no clique direito das pastas (no Windows 11, em **Mostrar mais opções**). Arquivos de dentro do workspace abrem como abas normais; os de fora abrem como arquivo local, e `Ctrl+S` grava no próprio arquivo. A pasta vira o workspace.
 - **Atualizações automáticas:** o app verifica novas versões ao abrir e também pode ser verificado manualmente pelo menu **Ajuda → Verificar Atualizações...** ou pelo botão **Buscar Atualizações** na aba **Sobre** das Opções da IDE.
 
 ---

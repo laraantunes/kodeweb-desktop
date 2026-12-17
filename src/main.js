@@ -121,35 +121,89 @@ function saveWindowState(win) {
   }
 }
 
-// --- Gerenciamento de workspace (.env em userData/data) ---
+// --- Arquivos e pastas recebidos do sistema ("Abrir com") e troca de workspace ---
 
-function saveWorkspaceToEnv(folderPath) {
-  const normalized = folderPath.replace(/\\/g, '/').replace(/["\r\n]/g, '').trim();
-  const dataDir = getDataDir();
-  const envFile = path.join(dataDir, '.env');
-  let content = '';
-  if (fs.existsSync(envFile)) {
-    content = fs.readFileSync(envFile, 'utf8');
-    content = content.replace(/^WORKSPACE_PATH=.*\r?\n?/gm, '');
-    content = content.replace(/^LOCAL_ENV=.*\r?\n?/gm, '');
-  }
-  content = `${content.trim()}\nLOCAL_ENV=1\nWORKSPACE_PATH="${normalized}"\n`.trimStart();
-  fs.writeFileSync(envFile, content, 'utf8');
+const MAX_OPEN_BYTES = 50 * 1024 * 1024;
+const launchQueue = []; // { type: 'folder' | 'file', path, name }, retirados pela IDE
+const openedFiles = new Set(); // só estes podem ser lidos/gravados pela IDE fora do workspace
 
-  // Atualiza histórico de workspaces usado pela UI da IDE
-  const historyFile = path.join(dataDir, 'workspaces.json');
-  let history = [];
+function fileKey(filePath) {
+  const resolved = path.resolve(filePath);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function queueLaunchPath(fullPath) {
+  let stat;
   try {
-    if (fs.existsSync(historyFile)) {
-      const parsed = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
-      if (Array.isArray(parsed)) history = parsed;
-    }
+    stat = fs.statSync(fullPath);
   } catch {
-    history = [];
+    return false;
   }
-  history = [normalized, ...history.filter((p) => p !== normalized)].slice(0, 10);
-  fs.writeFileSync(historyFile, JSON.stringify(history), 'utf8');
-  return normalized;
+  if (!stat.isDirectory() && !stat.isFile()) return false;
+  const item = {
+    type: stat.isDirectory() ? 'folder' : 'file',
+    path: fullPath,
+    name: path.basename(fullPath) || fullPath,
+  };
+  if (item.type === 'file') openedFiles.add(fileKey(fullPath));
+  launchQueue.push(item);
+  return true;
+}
+
+function queueLaunchArgs(argv, cwd) {
+  // argv[0] é o executável; em desenvolvimento, argv[1] é a pasta do app
+  const args = argv.filter((arg) => !arg.startsWith('-')).slice(app.isPackaged ? 1 : 2);
+  let queued = false;
+  for (const arg of args) {
+    if (arg.toLowerCase().startsWith(`${PROTOCOL_SCHEME}:`)) continue;
+    // "D:\" chega como D:" (a barra escapa a aspa na linha de comando do Windows)
+    const clean = process.platform === 'win32' ? arg.replace(/"$/, '\\') : arg;
+    if (queueLaunchPath(path.resolve(cwd, clean))) queued = true;
+  }
+  return queued;
+}
+
+function notifyLaunch() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('kodeweb:launch');
+  }
+}
+
+// Só a página da própria IDE pode usar estes canais
+function handleFromIde(channel, handler) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    const origin = event.senderFrame ? event.senderFrame.origin : '';
+    if (!serverUrl || origin !== new URL(serverUrl).origin) return null;
+    return handler(...args);
+  });
+}
+
+async function readOpenedFile(filePath) {
+  try {
+    if (!openedFiles.has(fileKey(filePath))) throw new Error('Arquivo não autorizado.');
+    const { size } = await fs.promises.stat(filePath);
+    if (size > MAX_OPEN_BYTES) throw new Error('O arquivo passa de 50 MB.');
+    return { ok: true, data: await fs.promises.readFile(filePath) };
+  } catch (err) {
+    return { ok: false, error: describeFileError(err) };
+  }
+}
+
+async function writeOpenedFile(filePath, content) {
+  try {
+    if (!openedFiles.has(fileKey(filePath))) throw new Error('Arquivo não autorizado.');
+    await fs.promises.writeFile(filePath, String(content), 'utf8');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: describeFileError(err) };
+  }
+}
+
+function describeFileError(err) {
+  if (err.code === 'ENOENT') return 'O arquivo não existe mais.';
+  if (err.code === 'EPERM' || err.code === 'EACCES') return 'Sem permissão (o arquivo pode ser somente leitura).';
+  if (err.code === 'EBUSY') return 'O arquivo está em uso por outro programa.';
+  return err.message || String(err);
 }
 
 async function promptSelectWorkspace() {
@@ -159,11 +213,10 @@ async function promptSelectWorkspace() {
   });
   if (result.canceled || !result.filePaths.length) return null;
 
-  const chosen = saveWorkspaceToEnv(result.filePaths[0]);
-  if (mainWindow && !mainWindow.isDestroyed() && serverUrl) {
-    mainWindow.loadURL(serverUrl);
-  }
-  return chosen;
+  // A IDE faz a troca: ela guarda as abas de cada workspace e avisa se algo não foi salvo
+  queueLaunchPath(result.filePaths[0]);
+  notifyLaunch();
+  return result.filePaths[0];
 }
 
 // --- Servidor local FrankenPHP ---
@@ -410,6 +463,23 @@ function createMainWindow() {
   });
 
   win.on('close', () => saveWindowState(win));
+
+  // Sem isto o Electron cancela o fechamento em silêncio quando há algo não salvo
+  win.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      title: APP_NAME,
+      message: 'Há alterações não salvas.',
+      detail: 'Se continuar, elas serão perdidas.',
+      buttons: ['Voltar para a IDE', 'Continuar sem salvar'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (choice === 1) event.preventDefault();
+    else isQuitting = false;
+  });
+
   win.on('closed', () => {
     mainWindow = null;
   });
@@ -676,13 +746,21 @@ app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);
 
 ipcMain.handle('kodeweb:select-workspace', () => promptSelectWorkspace());
 ipcMain.handle('kodeweb:check-updates', () => checkForUpdates(true));
+handleFromIde('kodeweb:take-launch', () => launchQueue.shift() || null);
+handleFromIde('kodeweb:read-file', readOpenedFile);
+handleFromIde('kodeweb:write-file', writeOpenedFile);
 
-const gotTheLock = app.requestSingleInstanceLock();
+// O argv de 'second-instance' pode vir reordenado pelo Chromium; o original vai em additionalData
+const gotTheLock = app.requestSingleInstanceLock({ argv: process.argv, cwd: process.cwd() });
 
 if (!gotTheLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  queueLaunchArgs(process.argv, process.cwd());
+
+  app.on('second-instance', (_event, argv, cwd, data) => {
+    const launch = data && Array.isArray(data.argv) ? data : { argv, cwd };
+    if (queueLaunchArgs(launch.argv, launch.cwd)) notifyLaunch();
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
@@ -722,8 +800,10 @@ if (!gotTheLock) {
 
 app.on('before-quit', () => {
   isQuitting = true;
-  stopFrankenPhp();
 });
+
+// Só depois que as janelas fecharam: fechar ainda pode ser cancelado por algo não salvo
+app.on('will-quit', () => stopFrankenPhp());
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin' || isQuitting) {
