@@ -72,6 +72,16 @@ npm start
 
 > Em desenvolvimento, se a pasta irmã `../kodeweb` existir, o aplicativo a utiliza automaticamente como raiz do PHP.
 
+### Versões
+
+A versão do desktop segue a do KodeWeb IDE embutido, com o sufixo `-desktop`:
+
+- Cada release do KodeWeb (`vX.Y.Z`) dispara automaticamente a release `vX.Y.Z-desktop` deste repositório.
+- Correções só do desktop, sem nova versão do KodeWeb, saem como `vX.Y.Z-desktop.1`, `vX.Y.Z-desktop.2`… (empurre a tag já com o sufixo).
+- Release manual (`workflow_dispatch`) sem sufixo recebe `-desktop` automaticamente.
+
+Assim as tags nunca colidem com as do KodeWeb, e o atualizador automático sempre enxerga a versão nova como maior.
+
 ### Gerar instalador localmente
 
 ```bash

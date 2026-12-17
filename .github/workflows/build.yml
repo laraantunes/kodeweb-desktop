@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versão da release (ex: v3.1.1). Vazio usa a versão do package.json.'
+        description: 'Versão da release (ex: v3.3.1-desktop ou v3.3.1-desktop.1). Sem sufixo, recebe -desktop. Vazio usa a versão do package.json.'
         required: false
         type: string
 
@@ -50,6 +50,12 @@ jobs:
           fi
 
           SEMVER="${RAW#v}"
+          # Versao do desktop = versao do KodeWeb embutido + sufixo "-desktop"
+          # (correcoes so do desktop: X.Y.Z-desktop.1, .2...). Garante o sufixo em release
+          # disparada pelo KodeWeb ou manual; o build sem release mantem o package.json.
+          if [[ "$SHOULD_RELEASE" == "true" && "$SEMVER" != *-desktop* ]]; then
+            SEMVER="${SEMVER}-desktop"
+          fi
           TAG="v${SEMVER}"
 
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
