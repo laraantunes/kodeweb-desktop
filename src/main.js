@@ -367,7 +367,7 @@ async function startFrankenPhp() {
 
 // O terminal interativo do KodeWeb roda num processo PHP separado (fora da árvore do
 // FrankenPHP no Windows, via Start-Process). O PHP grava o PID em data/terminal_server.pid;
-// ao sair, encerramos esse processo para não deixar a porta 28422 ocupada nem travar
+// ao sair, encerramos esse processo para não deixar a porta do terminal ocupada nem travar
 // arquivos da instalação durante uma atualização.
 function stopTerminalServer() {
   const pidFile = path.join(getDataDir(), 'terminal_server.pid');
@@ -391,7 +391,9 @@ function stopTerminalServer() {
         `powershell.exe -NoProfile -NonInteractive -Command "(Get-Process -Id ${pid} -ErrorAction Stop).Path"`,
         { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 },
       ).trim().toLowerCase();
-      if (!exe.startsWith(getFrankenPhpDir().toLowerCase())) return;
+      // php.exe ao lado do FrankenPHP, ou o pty-server.exe (ConPTY) do plugin, desde o KodeWeb 3.14
+      const ptyServer = path.join(getPhpAppDir(), 'plugins', 'interactive_terminal', 'pty-server.exe').toLowerCase();
+      if (!exe.startsWith(getFrankenPhpDir().toLowerCase()) && exe !== ptyServer) return;
       execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore', windowsHide: true });
     } else {
       const cmd = execSync(`ps -p ${pid} -o command=`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
