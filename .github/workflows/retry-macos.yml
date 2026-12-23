@@ -1,0 +1,64 @@
+name: Retry macOS build
+
+# GitHub cancels the macOS job after ~15 min in the queue when it has no arm64 machine to spare,
+# and the release is then skipped. This re-runs only that job, which also runs the release after it.
+# Real build errors and manual cancellations are left alone.
+
+on:
+  workflow_run:
+    workflows: ["Build & Release KodeWeb Desktop"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'ID da execução da build a conferir'
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  checks: read
+
+concurrency:
+  group: retry-macos-${{ github.event.workflow_run.id || inputs.run_id }}
+
+jobs:
+  retry:
+    name: Retry macOS job
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Re-run the macOS job while GitHub has no machine for it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          MAX_ATTEMPTS: 8
+        run: |
+          # Waits here for each new attempt instead of relying on another workflow_run event:
+          # re-runs started with GITHUB_TOKEN may not send one.
+          while true; do
+            read -r status conclusion attempt < <(gh api "repos/$REPO/actions/runs/$RUN_ID" \
+              -q '"\(.status) \(.conclusion) \(.run_attempt)"') || { sleep 60; continue; }
+            if [[ "$status" != "completed" ]]; then sleep 60; continue; fi
+            if [[ "$conclusion" == "success" ]]; then echo "Build ok (attempt $attempt)."; exit 0; fi
+
+            failed=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+              -q '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.id) \(.name)"')
+            echo "Attempt $attempt did not pass: $failed"
+            if [[ $(wc -l <<< "$failed") -ne 1 || "$failed" != *"Build (macos-"* ]]; then
+              echo "Not only the macOS job: nothing to retry."; exit 0
+            fi
+            job="${failed%% *}"
+            if ! gh api "repos/$REPO/check-runs/$job/annotations" -q '.[].message' | grep -q "not acquired by Runner"; then
+              echo "The macOS job was not dropped for lack of a machine: nothing to retry."; exit 0
+            fi
+            if (( attempt >= MAX_ATTEMPTS )); then
+              echo "::error::No macOS machine after $attempt attempts."; exit 1
+            fi
+            gh api -X POST "repos/$REPO/actions/jobs/$job/rerun" > /dev/null
+            echo "Attempt $((attempt + 1)) requested."
+            sleep 60
+          done
